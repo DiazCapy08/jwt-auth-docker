@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  # Base de datos MySQL
+  mysql:
+    image: mysql:8.0
+    container_name: jwt_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: biblioteca
+      MYSQL_USER: usuario
+      MYSQL_PASSWORD: usuariopass
+    ports:
+      - "3307:3306"  # Usamos 3307 para no conflictuar con tu otro proyecto
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d
+    networks:
+      - jwt_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 10s
+      retries: 5
+
+  # Backend Node.js
+  backend:
+    image: node:18-alpine
+    container_name: jwt_backend
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    ports:
+      - "3001:3001"
+    command: sh -c "npm install && npm run dev"
+    environment:
+      DB_HOST: mysql
+      DB_USER: usuario
+      DB_PASSWORD: usuariopass
+      DB_NAME: biblioteca
+      JWT_SECRET: mi_clave_secreta_super_segura_2025
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - jwt_network
+
+  # Frontend (Nginx para servir HTML)
+  frontend:
+    image: nginx:alpine
+    container_name: jwt_frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html
+    depends_on:
+      - backend
+    networks:
+      - jwt_network
+
+networks:
+  jwt_network:
+    driver: bridge
+
+volumes:
+  mysql_data:
